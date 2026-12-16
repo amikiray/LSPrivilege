@@ -25,6 +25,28 @@ versionCode `2`，与官方版并存）已发布在 fork 的 release：
 使用下载的 APK 时，运行脚本请用 `-Apk <下载的 APK 路径>` 指定；release 是
 pre-release，不随分支后续提交自动重建，需要最新代码时请自行构建。
 
+## 官方版 APK 是否需要备份
+
+- **仅安装 dev APK 不需要备份或卸载官方版**：dev 包名是
+  `org.lsposed.lsprivilege.dev`，官方版是 `org.lsposed.lsprivilege`；两者可以
+  并存，安装/更新 dev 不会覆盖官方 App，也不会改动官方 App 的数据。
+- 仍建议保留官方版 APK 的本地备份，尤其是当前官方 `versionCode 607` 这个
+  特定构建；测试 root、误删或恢复出厂后，可以不用依赖在线下载。该官方 APK
+  已与 dev APK 放在同一个 release：
+  - [官方 APK](https://github.com/amikiray/LSPrivilege/releases/download/v1.2-a201so-5.10.198-dev/LSPrivilege-official-v1.2-607.apk)
+  - 包名 `org.lsposed.lsprivilege`，versionName `1.2`，versionCode `607`
+  - SHA-256：`6C41C32821B29A6D6F9A6C9A52BEA3C51E58C4E517D86AE342EDDE5D55B903F5`
+  - 大小：2569319 字节
+  - 来源：上游 [LSPosed/LSPrivilege pre-release](https://github.com/LSPosed/LSPrivilege/releases/tag/pre-release)，Apache-2.0
+- 恢复/重装官方版：
+
+  ```powershell
+  adb install -r .\LSPrivilege-official-v1.2-607.apk
+  ```
+
+  不要用 dev APK 覆盖官方包名。这个备份只包含 APK，**不包含官方 App 的数据**；
+  需要迁移 App 数据时请另行备份。
+
 ## 先决条件
 
 - Windows 10/11 + PowerShell 7 + Android platform-tools（`adb`）。
