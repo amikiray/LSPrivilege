@@ -12,6 +12,19 @@
 > 只适用于 Sony Xperia 1 IV `A201SO`（nagara / PDX-223，SM8450），内核
 > `5.10.198-android12-9-00027-g518b72930b2b-ab11576607`。不要在其它机型上运行。
 
+## 下载 dev APK
+
+预发布 debug APK（`org.lsposed.lsprivilege.dev`，versionName `1.2`，
+versionCode `2`，与官方版并存）已发布在 fork 的 release：
+
+- [Release 页面](https://github.com/amikiray/LSPrivilege/releases/tag/v1.2-a201so-5.10.198-dev)
+- [直接下载 APK](https://github.com/amikiray/LSPrivilege/releases/download/v1.2-a201so-5.10.198-dev/LSPrivilege-v1.2-a201so-5.10.198-dev-debug.apk)
+- SHA-256：`ABC519816A4FFBCE1504D526372B6F29C81E20138305C001888CE89EA28B8C83`
+- 大小：22264113 字节
+
+使用下载的 APK 时，运行脚本请用 `-Apk <下载的 APK 路径>` 指定；release 是
+pre-release，不随分支后续提交自动重建，需要最新代码时请自行构建。
+
 ## 先决条件
 
 - Windows 10/11 + PowerShell 7 + Android platform-tools（`adb`）。
@@ -111,6 +124,40 @@ LOOP COMPLETE after attempt N
 如果脚本直接打印 `ROOT ACQUIRED` 并给出 `su id`，说明 `/system/bin/su` 和
 adbd root 已经可用，可以跳过第 2 步的手动开关。
 
+## root 之后能否卸载预装软件
+
+可以，但有边界和风险。当前取得的是**临时 root**（只对当前 boot 有效），系统
+分区受 AVB 和只读保护；推荐只通过 Android 包管理器做“按用户禁用/卸载”，
+不要直接改系统分区文件。
+
+- 先完成上一节的 KernelSU adbd-root 设置并确认 `su -c id` 返回 `uid=0`。
+- **优先禁用（最容易恢复）**：
+
+  ```powershell
+  adb shell "su -c 'pm disable-user --user 0 <package>'"
+  adb shell "su -c 'pm enable --user 0 <package>'"
+  ```
+
+- **按用户卸载系统包**（APK 本体仍留在只读系统镜像中，恢复出厂或系统更新可能
+  让它重新出现）：
+
+  ```powershell
+  adb shell "su -c 'pm uninstall --user 0 <package>'"
+  adb shell "su -c 'pm install-existing --user 0 <package>'"
+  ```
+
+  不是每个系统包都能恢复或卸载；失败时常见 `DELETE_FAILED_*`，此时请改用禁用
+  或保留。部分更新/恢复出厂也会让已卸载包重新出现。
+- 这些修改写入 `/data`，**通常跨重启保留**；但 root 本身只对当前 boot 有效。
+  重启后想继续禁用/卸载其他应用，需要重新运行 exploit 并再次验证 root。
+- 不要直接用 root 删除 `/system`、`/product` 等分区中的 APK，也不要尝试重挂载
+  系统分区；这需要绕过 AVB/只读保护，风险高，且不是本工具支持的持久 root 方式。
+- 不要卸载核心组件（SystemUI、Launcher、WebView、Google Play 服务、Sony
+  相机/电话/系统更新等）、KernelSU 管理器、Shizuku 或官方 LSPrivilege。
+  误删可能导致功能缺失、OTA 失败或 bootloop，只能靠恢复出厂或重新刷机处理。
+- 若只需要减少预装应用，优先 `pm disable-user --user 0`；卸载前确认包名，并先
+  备份重要数据。
+
 ## 日志
 
 - 脚本日志：`%TEMP%\lsprivilege-retry-loop.log`（可用 `-LogPath` 修改）；
@@ -150,3 +197,14 @@ adbd root 已经可用，可以跳过第 2 步的手动开关。
 `KernelSU ready`；随后在 KernelSU 管理器打开 adbd-root 设置后，`adb shell id`
 和 `su -c id` 均为 root。失败/panic 的详细栈和日志见
 [device gate 记录](../../docs/analysis/device-gates/5.10.198-a201so-flat-waiter.md)。
+
+## 免责声明
+
+本项目、`retry-root.ps1` 和此 `.dev` APK 是实验性测试工具，与 Sony、Qualcomm、
+Google、LSPosed、KernelSU、Shizuku 的官方项目无关联，也未获其认可。仅可用于
+你本人拥有或获明确授权的设备，且只适用于 A201SO + 上述精确内核。使用本工具
+可能导致 kernel panic、重启、bootloop、数据丢失、设备损坏、保修失效，以及
+OTA、银行/支付、DRM 等应用受影响；卸载或禁用预装软件同样可能造成这些问题。
+请在操作前备份重要数据并确认可恢复；使用即表示你理解并自行承担全部风险，
+作者和贡献者不对任何直接或间接损失负责。请遵守当地法律法规，不要用于未经
+授权的设备或用途。
