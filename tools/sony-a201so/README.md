@@ -212,6 +212,135 @@ adbd root 已经可用，可以跳过第 2 步的手动开关。
 - 若 App/管理器 UI 文字或布局更新，`Ensure-Ready` 的标签或 `执行` 的兜底坐标
   `548,2303` 可能需要同步调整。
 
+## 以后 root 其它手机：可复用方法
+
+> 本节把这次 A201SO 的流程抽象出来，供以后处理其它手机时参考。**这不是通用
+> 一键 root**：LSPrivilege 仍然依赖匹配的内核 profile 和可用的 exploit 链，没有
+> 支持的内核/机型不能只靠运行脚本来 root。只在你拥有或获明确授权的设备上操作，
+> 先备份；不要为了这个方法解锁 Bootloader、清数据或刷分区。
+
+### 1. 先查是否已有支持
+
+- 用 `adb -s <serial> shell uname -r` 取得**完整**内核版本，和
+  [SUPPORTED_DEVICES_ZH.md](../../docs/kernel_profiles/SUPPORTED_DEVICES_ZH.md)
+  及 `app/src/main/assets/kernel_profiles/index.conf` 对比。表里没有完全一致的
+  `release` 就视为未支持；主版本号相同不代表支持。
+- 如果已支持，使用包含该 profile 的 LSPrivilege APK，可直接跳到第 4 步。本
+  release 的 `.dev` APK 主要验证 A201SO；其它机型请确认目标 profile 已打进 APK。
+- 如果未支持，先完成第 2–3 步并过设备 gate。没有匹配的 exploit 链，或无法可靠
+  推导偏移时，不进入真机尝试。
+
+### 2. 只读采集目标设备信息
+
+```powershell
+adb -s <serial> shell getprop ro.product.model
+adb -s <serial> shell getprop ro.build.version.release
+adb -s <serial> shell getprop ro.product.cpu.abi
+adb -s <serial> shell uname -r
+adb -s <serial> shell getprop ro.boot.flash.locked
+adb -s <serial> shell getprop ro.boot.verifiedbootstate
+adb -s <serial> shell getprop ro.boot.vbmeta.device_state
+adb -s <serial> shell "grep ^mm_struct /proc/slabinfo"
+```
+
+- 多设备时每条命令都显式带 `-s <serial>`；不要把安装、重启等写操作跑到非目标
+  设备上。
+- `ro.boot.flash.locked=1`、`verifiedbootstate=green`、`vbmeta.device_state=locked`
+  表示 Bootloader 锁定；本方法不改变这些状态。
+- 记录完整内核版本。`/proc/slabinfo` 可读时记录 `mm_struct` 行的对象大小/stride
+  （A201SO 为 `mm_struct 544 544 960 34 8`，profile 用 `mm_struct_sz = 960`）。
+  读不到时从与设备版本匹配的官方固件/OTA 内核镜像分析，不要猜。
+- 为下一步准备与设备内核完全匹配的 boot/GKI/厂商内核镜像；厂商内核必须从对应
+  固件提取，不能拿同版本号的其它构建代替。
+
+### 3. 补 profile 或 native 支持（仅未支持时）
+
+- 内置 profile 放在 `app/src/main/assets/kernel_profiles/`。新增
+  `<release>.conf` 后，在
+  [index.conf](../../app/src/main/assets/kernel_profiles/index.conf) 中注册
+  `{ release = "...", file = "..." }`；`release` 必须与 `uname -r` 完全一致。
+- 先看 [PROFILE_SCHEMA_ZH.md](../../docs/kernel_profiles/PROFILE_SCHEMA_ZH.md)
+  和对应的模板（如
+  [kernel-5.x.template_ZH.md](../../docs/kernel_profiles/templates/kernel-5.x.template_ZH.md)）。
+  `5.10.236` profile 是旧 5.10 布局的例子；A201SO 的
+  [5.10.198 profile](../../app/src/main/assets/kernel_profiles/5.10.198-android12-9-00027-g518b72930b2b-ab11576607.conf)
+  是 flat waiter 的例子：
+  `waiter_prio_off = 64` + `route.select_stack.compact_waiter = 1`，
+  `kernelsnitch.mm_struct_sz` 来自 `/proc/slabinfo`。不是所有 5.10 都需要 flat
+  布局；按反汇编/符号判断，不能照抄。
+- 不要猜内核偏移。用匹配镜像的反汇编、符号或调试信息获取 `task_struct` /
+  `cred` / `offset` / `kernelsnitch` 等字段；需要新增布局时，参考
+  [5.10 flat waiter 计划](../../docs/analysis/5.10-flat-waiter-plan_ZH.md) 改
+  `src/`、`profile-core/` 及 `app/`，并补测试。
+- 若目标内核布局、exploit 链或厂商 backport 不在现有 native 能力内，不要只加
+  profile 就上机；先完成代码支持、主机验证和反汇编对照。
+- 真机结果（包括失败/panic）记录到 `docs/analysis/device-gates/`；格式参考
+  [A201SO gate 记录](../../docs/analysis/device-gates/5.10.198-a201so-flat-waiter.md)。
+
+### 4. 主机验证与构建
+
+按仓库 `AGENTS.md`/构建说明配置 Android NDK。Windows 上 native 用 Git Bash +
+NDK 构建，再让 Gradle 跳过 native 任务。
+
+在 Git Bash（仓库根目录；具体 `NDK_ROOT`/环境按仓库说明）：
+
+```bash
+make -C src native-host-tests
+make -C src lsprivilege
+```
+
+在 Windows PowerShell（仓库根目录）：
+
+```powershell
+.\gradlew.bat :profile-core:test :app:testDebugUnitTest
+.\gradlew.bat :app:assembleDebug -PdevPackageSuffix=true -x buildLSPrivilegeNative --console=plain
+```
+
+- `native-host-tests` 在当前基线有既有的 x86 YIELD/汇编 fixture 失败记录；要区分
+  基线失败与本次新增失败，不能忽略新增失败。定向 native 测试和
+  `tools/cmp_disasm.py` 的结果也要记录。
+- 只有改动了 native 才需要
+  `python3 tools/cmp_disasm.py <旧 lib> <新 lib>`；攻击函数应只在预期范围内变化。
+- 确认 APK 包名为 `org.lsposed.lsprivilege.dev`，且 APK 内的 profile 与目标
+  `release` 一致；不要改动官方 `org.lsposed.lsprivilege` 包。
+
+### 5. 真机 gate 与重试
+
+- 安装 Shizuku、KernelSU 管理器，连接目标设备，安装 `.dev` APK，用 Shizuku 模式
+  执行（shell 无 app seccomp，会跳过 W3），等待 W1/W2 和 KernelSU handoff。
+- `tools/sony-a201so/retry-root.ps1` 可以作为重试模板，但它绑定 A201SO：机型
+  校验、应用包名/Activity、UI 文案（`执行`/`Shizuku 已就绪`/`始终允许`）、兜底
+  坐标 `548,2303` 和 Shizuku 路径解析都要逐项适配；不要把原脚本直接跑在其它
+  手机上。先修改/去掉 A201SO 机型校验并重新核对 UI。
+- 建议先试少量次数（如 2–3 次）观察；landing miss 会 kernel panic 并重启。同一
+  构建可能多次失败后才成功（A201SO 是第 5 次），但不能据此忽略新的、反复出现的
+  panic 栈；按“日志”一节的路径收集本轮 native log、pstore 和 Dropbox。
+- 尽量按仓库 gate 前提控制变量（如冷机、route/CPU 固定）；A201SO 的成功记录是
+  热启动、飞行模式、CPU 未固定，属于记录在案的例外，不应直接当成通用前提。
+
+### 6. 成功后
+
+- native handoff 成功不等于 adb shell 已有 root。打开 KernelSU 管理器 →
+  设置 → **以 Root 权限运行 adbd 守护进程**，再验证：
+
+  ```powershell
+  adb -s <serial> shell id
+  adb -s <serial> shell su -c id
+  ```
+
+  应返回 `uid=0(root)` 和 `context=u:r:ksu:s0`。
+- 成功后不要再运行 exploit；临时 root 只对当前 boot 有效，重启后重跑并重新确认
+  管理器设置。若目标使用其它 root 管理器，handoff 和暴露 root 的方式不同，需要
+  另外适配。
+- 需要卸载/禁用预装软件时按上一节操作；不要直接改 `/system` 等分区或刷机。
+
+### 7. 出现这些情况就停
+
+- 没有匹配的 kernel profile 或 exploit 链，或关键偏移无法可靠推导；
+- 连续 panic，或出现无法解释的新 panic 栈；
+- 继续需要解锁 Bootloader、刷机/刷分区或清数据；
+- 设备不是你的/未获明确授权，或缺少可恢复的备份。
+
 ## 已验证的运行
 
 2026-12-16 的 A201SO 5.10.198 设备 gate（commit `8fa1551`）使用同一流程在第 5
