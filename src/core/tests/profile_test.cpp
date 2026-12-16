@@ -8,7 +8,7 @@ int32_t main(void) {
     profile::kernel_offsets decoded = {
         .route = lsprivilege::profile::kRouteMulticastWaiter,
         .meta = {.kernel_major = 5},
-        .misc = {.compact_waiter = 1, .mm_struct_sz = 0x580},
+        .misc = {.compact_waiter = 1, .mm_struct_sz = 0x580, .waiter_prio_off = 0x40},
         .geometry = {
             .pselect_waiter_shift = 16,
             .mcast_waiter_off = 32,
@@ -42,7 +42,8 @@ int32_t main(void) {
         select.compact_waiter.value_or(0) == 0 ||
         tcp.compact_waiter.value_or(0) == 0 ||
         !execution || execution->heap_prepare_max_attempts != 7 ||
-        profile.mm_struct_stride(0x500) != 0x580) {
+        profile.mm_struct_stride(0x500) != 0x580 ||
+        profile.waiter_prio_offset(0x44) != 0x40) {
         fputs("target profile snapshot/accessor test failed\n", stderr);
         return 1;
     }
@@ -67,11 +68,15 @@ int32_t main(void) {
 
     /* A zero profile field and an unloaded profile both use the fallback. */
     decoded.misc.mm_struct_sz = 0;
+    decoded.misc.waiter_prio_off = 0;
     lsprivilege::profile::TargetProfile zero_stride = lsprivilege::profile::TargetProfile::from(&decoded);
     lsprivilege::profile::TargetProfile unloaded{};
     if (zero_stride.mm_struct_stride(0x500) != 0x500 ||
         unloaded.mm_struct_stride(0x500) != 0x500 ||
-        profile::TargetProfile{}.mm_struct_stride(0x500) != 0x500) {
+        profile::TargetProfile{}.mm_struct_stride(0x500) != 0x500 ||
+        zero_stride.waiter_prio_offset(0x44) != 0x44 ||
+        unloaded.waiter_prio_offset(0x44) != 0x44 ||
+        profile::TargetProfile{}.waiter_prio_offset(0x44) != 0x44) {
         fputs("target profile mm_struct stride fallback test failed\n", stderr);
         return 1;
     }

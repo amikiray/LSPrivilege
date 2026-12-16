@@ -118,6 +118,7 @@ namespace lsprivilege::profile {
         std::optional<uint8_t> compact_waiter;
         std::optional<uint32_t> kernelsnitch_collisions;
         std::optional<uint32_t> mm_struct_sz;
+        std::optional<uint16_t> waiter_prio_off;
     };
 
     struct RouteGeometry {
@@ -305,6 +306,11 @@ namespace lsprivilege::profile {
 
         [[nodiscard]] uint32_t mm_struct_stride(uint32_t fallback) const noexcept {
             return or_default(loaded_ ? values_.misc.mm_struct_sz.value_or(0) : 0, fallback);
+        }
+
+        [[nodiscard]] uint32_t waiter_prio_offset(uint32_t fallback) const noexcept {
+            return or_default(
+                    loaded_ ? values_.misc.waiter_prio_off.value_or(0) : 0, fallback);
         }
 
         [[nodiscard]] uint64_t image(uint64_t offset, uint64_t image_base,

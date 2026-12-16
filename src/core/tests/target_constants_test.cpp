@@ -44,6 +44,8 @@ static_assert(lsprivilege::kernel::SLIDE_LOGGERS_0_1_OFF == 0x021121b0ULL);
 static_assert(lsprivilege::kernel::SLIDE_RANDOM_BOOT_ID_DATA_OFF == 0x02379ed8ULL);
 static_assert(lsprivilege::kernel::SLIDE_SYSCTL_BOOTID_OFF == 0x02379ed8ULL);
 static_assert(lsprivilege::kernel::PSELECT_WAITER_WORD_SHIFT == -2);
+static_assert(lsprivilege::kernel::FAKE_WAITER_PRIO_OFF_FLAT == 0x40);
+static_assert(lsprivilege::kernel::FAKE_WAITER_PRIO_OFF_SPLIT == 0x44);
 static_assert(lsprivilege::kernel::FAKE_WAITER_TREE_PRIO_OFF == 0x18);
 static_assert(lsprivilege::kernel::FAKE_WAITER_TREE_DEADLINE_OFF == 0x20);
 static_assert(lsprivilege::kernel::FAKE_WAITER_PI_TREE_ENTRY_OFF == 0x28);

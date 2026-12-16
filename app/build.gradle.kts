@@ -109,6 +109,11 @@ android {
         }
         debug {
             signingConfig = signingConfigs.getByName(if (keystoreFile != null) "release" else "debug")
+            // Local device-test variant; pass -PdevPackageSuffix=true to install
+            // alongside the official release app without changing unit-test identity.
+            if (project.findProperty("devPackageSuffix") == "true") {
+                applicationIdSuffix = ".dev"
+            }
         }
     }
     buildFeatures {

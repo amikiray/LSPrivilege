@@ -10,6 +10,7 @@
 #include <sys/select.h>
 
 #include <array>
+#include <cstdint>
 
 /* Shared with common.h; repeated behind a guard so this header stays
  * host-safe for the fixed tests. */
@@ -18,6 +19,13 @@
 #endif
 
 namespace lsprivilege::route::select_stack {
+    /* The 5.10 flat waiter stores prio alone at 0x40. The 6.1 split waiter
+     * packs wake_state=3 into the low word and prio=140 into the high word. */
+    [[nodiscard]] inline uint64_t compact_prio_word(bool split_waiter, int32_t prio) noexcept {
+        return split_waiter ? (static_cast<uint64_t>(prio) << 32) | 3u
+                            : static_cast<uint64_t>(prio);
+    }
+
     /* Bit-access wrapper for one fd_set; syscall boundaries still receive the raw
  * fd_set so the kernel ABI layout stays untouched. */
     class FdSet final {

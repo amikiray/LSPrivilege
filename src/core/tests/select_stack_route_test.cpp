@@ -53,6 +53,10 @@ int32_t main(void) {
         assert(!set.test(8));
     }
 
+    /* Compact waiter word: flat 5.10 keeps prio alone; split 6.1 packs wake_state. */
+    assert(route::select_stack::compact_prio_word(false, 140) == 140ULL);
+    assert(route::select_stack::compact_prio_word(true, 140) == ((140ULL << 32) | 3ULL));
+
     /* Move-only: no copy, descriptors and owned sets transfer with the move. */
     static_assert(!std::is_copy_constructible_v<lsprivilege::route::select_stack::SelectStackRoute>);
     static_assert(!std::is_copy_assignable_v<lsprivilege::route::select_stack::SelectStackRoute>);
